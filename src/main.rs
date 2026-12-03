@@ -11,9 +11,7 @@ use iced_plot::{
 };
 use rand::prelude::*;
 use std::{
-    collections::{HashMap, hash_map},
-    io::{BufRead, Read, Seek, Write},
-    rc::Rc,
+    collections::{HashMap, hash_map}, io::{BufRead, Read, Seek, Write}, path::PathBuf, rc::Rc
 };
 
 use crate::log_reader::{LogInfo, MessageFormat};
@@ -40,6 +38,8 @@ struct ArdupilotLogParserApp {
 #[derive(Debug, Clone)]
 enum Message {
     OpenFileDialog,
+    ParseLog(Box<std::path::PathBuf>),
+    LogParsed(Result<LogInfo, String>),
     ShowMsgPlot(u8),
     PlotMsg(PlotUiMessage),
     TableMsg(params_table::Message),
@@ -49,13 +49,16 @@ enum Message {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = std::env::args().collect::<Vec<String>>();
-    let mut messages = Rc::new(None);
-    if args.len() > 2 {
+    // let mut messages = Rc::new(None);
+    // let mut log_file_path = Rc::new(RefCell::new(None));
+    let mut log_file_path = None;
+    if args.len() > 1 {
         // panic!("Please specify filename argument");
-        let log_file_path = &args[1];
-        if let Ok(msgs) = log_reader::read_log(&std::path::Path::new(log_file_path)) {
-            messages = Rc::new(Some(msgs));
-        }
+        // *log_file_path.borrow_mut() = Some(args[1]);
+        log_file_path = Some(PathBuf::from(args[1].to_owned()));
+        // if let Ok(msgs) = log_reader::read_log(&std::path::Path::new(log_file_path)) {
+        //     messages = Rc::new(Some(msgs));
+        // }
     }
 
     // println!("{:#?}", msg_formats);
@@ -162,7 +165,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // };
 
     iced::application(
-        ArdupilotLogParserApp::new,
+        move || ArdupilotLogParserApp::new(log_file_path.clone()),
         ArdupilotLogParserApp::update,
         ArdupilotLogParserApp::view,
     )
@@ -172,7 +175,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 impl ArdupilotLogParserApp {
-    fn new(/*messages: Option<Box<HashMap<u8, Vec<Vec<log_reader::FormatType>>>>>*/)
+    fn new(log_file_path: Option<PathBuf> /*Option<Box<HashMap<u8, Vec<Vec<log_reader::FormatType>>>>>*/)
      -> (Self, Task<Message>) {
         // let positions = (0..100)
         //     .map(|i| {
@@ -255,33 +258,45 @@ impl ArdupilotLogParserApp {
                 show_modal: false,
                 current_widget: Widget::Plot,
             },
-            Task::none(),
+            match log_file_path {
+                Some(file_path) => Task::done(Message::ParseLog(Box::new(file_path))),
+                None => Task::none()
+            },
         )
     }
 
-    fn update(&mut self, message: Message) {
+    fn update(&mut self, message: Message) -> Task<Message>{
         match message {
             Message::OpenFileDialog => {
                 let choosen_file = rfd::FileDialog::new()
                     .add_filter("bin", &["bin", "BIN"])
                     .pick_file();
                 if let Some(file) = choosen_file {
-                    match log_reader::read_log(&file) {
-                        Ok(log_info) => {
-                            self.log_info = log_info;
-                            // let json = serde_json::to_string(&msgs).unwrap();
-                            // let mut json_file = std::fs::File::create("out.json").unwrap();
-                            // json_file.write_all(json.as_bytes());
-                            self.table_widget
-                                .update(params_table::Message::ShowParamsInfo(
-                                    self.log_info.params.clone(),
-                                ));
-                        }
-                        Err(err_msg) => {
-                            eprintln!("{err_msg}");
-                        }
-                    }
+                    Task::done(Message::ParseLog(Box::new(file)))
+                } else {
+                    Task::none()
                 }
+            }
+            Message::ParseLog(log_file_path) =>
+                Task::perform( async move {
+                    log_reader::read_log(&log_file_path).map_err(|err| format!("{err}"))
+                }, Message::LogParsed),
+            Message::LogParsed(res) => {
+                match res {
+                    Ok(log_info) => {
+                        self.log_info = log_info;
+                        // let json = serde_json::to_string(&msgs).unwrap();
+                        // let mut json_file = std::fs::File::create("out.json").unwrap();
+                        // json_file.write_all(json.as_bytes());
+                        self.table_widget
+                            .update(params_table::Message::ShowParamsInfo(
+                                // FIXME: remove clone()
+                                self.log_info.params.clone(),
+                            ));
+                    }
+                    Err(err_msg) => eprintln!("{err_msg}")
+                }
+                Task::none()
             }
             Message::ShowMsgPlot(msg_id) => {
                 let msg_format_maybe = self.log_info.formats.get(&msg_id);
@@ -329,18 +344,23 @@ impl ArdupilotLogParserApp {
                             }
                     }
                 }
+                Task::none()
             }
             Message::PlotMsg(plot_msg) => {
                 self.plot_widget.update(plot_msg);
+                Task::none()
             }
             Message::TableMsg(table_msg) => {
                 self.table_widget.update(table_msg);
+                Task::none()
             }
             Message::ShowModal(show) => {
                 self.show_modal = show;
+                Task::none()
             }
             Message::SwitchWidget(widget) => {
                 self.current_widget = widget;
+                Task::none()
             }
         }
     }
