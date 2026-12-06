@@ -1,21 +1,20 @@
 use iced::{
     Element, Length, Task,
     widget::{
-        Button, button, center, center_x, column, container, mouse_area, opaque, row, scrollable,
+        button, center, column, container, mouse_area, opaque, row, scrollable,
         stack, text,
     },
 };
 use iced_plot::{
-    Color, HoverPickEvent, LineStyle, MarkerStyle, PlotUiMessage, PlotWidget, PlotWidgetBuilder,
+    Color, LineStyle, MarkerStyle, PlotUiMessage, PlotWidget, PlotWidgetBuilder,
     Series,
 };
 use rand::prelude::*;
-use std::{
-    collections::{HashMap, hash_map}, io::{BufRead, Read, Seek, Write}, path::PathBuf, rc::Rc
-};
+use std::path::PathBuf;
 
 use crate::log_reader::{LogInfo, MessageFormat};
 
+mod commands_table;
 mod log_reader;
 mod params_table;
 
@@ -25,12 +24,14 @@ const MSGS_COLUMN_WIDTH_PX: f32 = 250.0;
 enum Widget {
     Plot,
     ParametersTable,
+    CommandsTable,
 }
 
 struct ArdupilotLogParserApp {
     log_info: LogInfo,
     plot_widget: PlotWidget,
-    table_widget: params_table::Table,
+    params_table: params_table::Table,
+    cmds_table: commands_table::Table,
     show_modal: bool,
     current_widget: Widget,
 }
@@ -42,7 +43,8 @@ enum Message {
     LogParsed(Result<LogInfo, String>),
     ShowMsgPlot(u8),
     PlotMsg(PlotUiMessage),
-    TableMsg(params_table::Message),
+    ParamsTableMsg(params_table::Message),
+    CmdsTableMsg(commands_table::Message),
     ShowModal(bool),
     SwitchWidget(Widget),
 }
@@ -65,8 +67,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 impl ArdupilotLogParserApp {
-    fn new(log_file_path: Option<PathBuf>)
-     -> (Self, Task<Message>) {
+    fn new(log_file_path: Option<PathBuf>) -> (Self, Task<Message>) {
         let plot_widget = PlotWidgetBuilder::new()
             .with_hover_highlight_provider(|context, point| {
                 if point.marker_style.is_none() {
@@ -100,24 +101,26 @@ impl ArdupilotLogParserApp {
             .build()
             .unwrap();
 
-        let table_widget = params_table::Table::new();
+        let params_table = params_table::Table::new();
+        let cmds_table = commands_table::Table::new();
 
         (
             Self {
                 log_info: Default::default(),
                 plot_widget,
-                table_widget,
+                params_table,
+                cmds_table,
                 show_modal: false,
                 current_widget: Widget::Plot,
             },
             match log_file_path {
                 Some(file_path) => Task::done(Message::ParseLog(Box::new(file_path))),
-                None => Task::none()
+                None => Task::none(),
             },
         )
     }
 
-    fn update(&mut self, message: Message) -> Task<Message>{
+    fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::OpenFileDialog => {
                 let choosen_file = rfd::FileDialog::new()
@@ -129,10 +132,10 @@ impl ArdupilotLogParserApp {
                     Task::none()
                 }
             }
-            Message::ParseLog(log_file_path) =>
-                Task::perform( async move {
-                    log_reader::read_log(&log_file_path).map_err(|err| format!("{err}"))
-                }, Message::LogParsed),
+            Message::ParseLog(log_file_path) => Task::perform(
+                async move { log_reader::read_log(&log_file_path).map_err(|err| format!("{err}")) },
+                Message::LogParsed,
+            ),
             Message::LogParsed(res) => {
                 match res {
                     Ok(log_info) => {
@@ -140,13 +143,17 @@ impl ArdupilotLogParserApp {
                         // let json = serde_json::to_string(&msgs).unwrap();
                         // let mut json_file = std::fs::File::create("out.json").unwrap();
                         // json_file.write_all(json.as_bytes());
-                        self.table_widget
+                        self.params_table
                             .update(params_table::Message::ShowParamsInfo(
                                 // FIXME: remove clone()
                                 self.log_info.params.clone(),
                             ));
+                        self.cmds_table
+                            .update(commands_table::Message::ShowCmdsInfo(
+                                self.log_info.commands.clone(),
+                            ))
                     }
-                    Err(err_msg) => eprintln!("{err_msg}")
+                    Err(err_msg) => eprintln!("{err_msg}"),
                 }
                 Task::none()
             }
@@ -154,7 +161,7 @@ impl ArdupilotLogParserApp {
                 let msg_format_maybe = self.log_info.formats.get(&msg_id);
                 let msg_values_maybe = self.log_info.msgs.get(&msg_id);
                 if let (Some(msg_format), Some(msg_values)) = (msg_format_maybe, msg_values_maybe) {
-                    // println!("{:#?}", msg_format);
+                    println!("{:#?}", msg_format);
                     // println!("{:#?}", msg_values);
 
                     let time_field_index_maybe =
@@ -168,32 +175,33 @@ impl ArdupilotLogParserApp {
                         .for_each(|shape_id| self.plot_widget.remove_series(shape_id).unwrap());
                     for (field_index, field_name) in msg_format.labels.iter().enumerate() {
                         if let Some(time_field_index) = time_field_index_maybe
-                            && time_field_index != field_index {
-                                let r = rand::random_range(0.0..1.0);
-                                let g = rand::random_range(0.0..1.0);
-                                let b = rand::random_range(0.0..1.0);
+                            && time_field_index != field_index
+                        {
+                            let r = rand::random_range(0.0..1.0);
+                            let g = rand::random_range(0.0..1.0);
+                            let b = rand::random_range(0.0..1.0);
 
-                                let series = Series::line_only(
-                                    msg_values
-                                        .iter()
-                                        .map(|fields| {
-                                            [
-                                                fields[time_field_index].to_f64().unwrap_or(0.0) / 1e6,
-                                                fields[field_index].to_f64().unwrap_or(0.0),
-                                            ]
-                                        })
-                                        .collect(),
-                                    LineStyle::solid().with_pixel_width(4.0),
-                                )
-                                .with_label(format!("{} {}", msg_format.name, field_name))
-                                .with_color(Color::from_rgb(r, g, b));
-                                match self.plot_widget.add_series(series) {
-                                    Ok(_) => {}
-                                    Err(msg) => {
-                                        eprintln!("Series error: {:#?}", msg);
-                                    }
+                            let series = Series::line_only(
+                                msg_values
+                                    .iter()
+                                    .map(|fields| {
+                                        [
+                                            fields[time_field_index].to_f64().unwrap_or(0.0) / 1e6,
+                                            fields[field_index].to_f64().unwrap_or(0.0),
+                                        ]
+                                    })
+                                    .collect(),
+                                LineStyle::solid().with_pixel_width(4.0),
+                            )
+                            .with_label(format!("{} {}", msg_format.name, field_name))
+                            .with_color(Color::from_rgb(r, g, b));
+                            match self.plot_widget.add_series(series) {
+                                Ok(_) => {}
+                                Err(msg) => {
+                                    eprintln!("Series error: {:#?}", msg);
                                 }
                             }
+                        }
                     }
                 }
                 Task::none()
@@ -202,8 +210,12 @@ impl ArdupilotLogParserApp {
                 self.plot_widget.update(plot_msg);
                 Task::none()
             }
-            Message::TableMsg(table_msg) => {
-                self.table_widget.update(table_msg);
+            Message::ParamsTableMsg(params_table_msg) => {
+                self.params_table.update(params_table_msg);
+                Task::none()
+            }
+            Message::CmdsTableMsg(cmds_table_msg) => {
+                self.cmds_table.update(cmds_table_msg);
                 Task::none()
             }
             Message::ShowModal(show) => {
@@ -237,7 +249,8 @@ impl ArdupilotLogParserApp {
                         )
                     })
                     .map(Element::from),
-            ).spacing(5)
+            )
+            .spacing(5)
         };
 
         let signup = container(
@@ -251,19 +264,22 @@ impl ArdupilotLogParserApp {
         .padding(10)
         .style(container::rounded_box);
 
-        let buttons = row![
+        let buttons = column![
             button("Choose file").on_press(Message::OpenFileDialog),
             button("Plot").on_press(Message::SwitchWidget(Widget::Plot)),
             button("Parameters").on_press(Message::SwitchWidget(Widget::ParametersTable)),
+            button("Commands").on_press(Message::SwitchWidget(Widget::CommandsTable))
         ]
         .spacing(5);
 
         let content = row![
             column![buttons, scrollable(column).width(Length::Fill)]
-                .width(Length::Fixed(MSGS_COLUMN_WIDTH_PX)).padding(5),
+                .width(Length::Fixed(MSGS_COLUMN_WIDTH_PX))
+                .padding(5),
             container(match self.current_widget {
                 Widget::Plot => self.plot_widget.view().map(Message::PlotMsg),
-                Widget::ParametersTable => self.table_widget.view().map(Message::TableMsg),
+                Widget::ParametersTable => self.params_table.view().map(Message::ParamsTableMsg),
+                Widget::CommandsTable => self.cmds_table.view().map(Message::CmdsTableMsg),
             })
             .width(Length::Fill),
         ];

@@ -10,3 +10,4 @@ iced = "0.14"
 iced_plot = { git = "https://github.com/donkeyteethUX/iced_plot.git", rev = "56290b6eacf4fcd74a7cd3c6ea2ec3a2d1a4944c" }
 rfd = "0.18.0"
 rand = "0.10.4"
+chrono = "0.4.45"

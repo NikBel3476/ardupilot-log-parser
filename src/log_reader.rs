@@ -1,4 +1,3 @@
-use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, hash_map},
     io::Read,
@@ -106,11 +105,55 @@ pub struct Parameter {
     pub default_value: f32
 }
 
+#[derive(Debug, Clone)]
+pub struct Command {
+    pub time_us: u64,
+    pub target_system: u32,
+    pub target_comp: u8,
+    pub source_system: u32,
+    pub source_comp: u8,
+    pub frame: u8,
+    pub cmd: u16,
+    pub p1: f32,
+    pub p2: f32,
+    pub p3: f32,
+    pub p4: f32,
+    pub x: i32,
+    pub y: i32,
+    pub z: f32,
+    pub res: u8,
+    pub wl: u8
+}
+
+impl Default for Command {
+    fn default() -> Self {
+        Command {
+            time_us: 0,
+            target_system: 0,
+            target_comp: 0,
+            source_system: 0,
+            source_comp: 0,
+            frame: 0,
+            cmd: 0,
+            p1: 0.0,
+            p2: 0.0,
+            p3: 0.0,
+            p4: 0.0,
+            x: 0,
+            y: 0,
+            z: 0.0,
+            res: 0,
+            wl: 0
+        }
+    }
+}
+
 #[derive(Debug, Default, Clone)]
 pub struct LogInfo {
     pub formats: HashMap<u8, MessageFormat>,
     pub msgs: HashMap<u8, Vec<Vec<FormatType>>>,
-    pub params: Vec<Parameter>
+    pub params: Vec<Parameter>,
+    pub commands: Vec<Command>
 }
 
 // FMT msg
@@ -130,8 +173,10 @@ pub fn read_log(
     let mut msg_formats = HashMap::new();
     let mut messages = HashMap::new();
     let mut params: Vec<Parameter> = vec![];
+    let mut commands: Vec<Command> = vec![];
 
     let mut msg_id_param: Option<u8> = None;
+    let mut msg_id_mavc: Option<u8> = None;
     let mut msg_id_unit: Option<u8> = None;
     let mut msg_id_format_unit: Option<u8> = None;
     let mut msg_id_mult: Option<u8> = None;
@@ -184,6 +229,9 @@ pub fn read_log(
                     match name.as_str() {
                         "PARM" => {
                             msg_id_param = Some(msg_id_fmt);
+                        }
+                        "MAVC" => {
+                            msg_id_mavc = Some(msg_id_fmt);
                         }
                         "UNIT" => {
                             msg_id_unit = Some(msg_id_fmt);
@@ -378,10 +426,11 @@ pub fn read_log(
         }
     }
 
-    println!("{:#?}", msg_id_param);
-    println!("{:#?}", msg_id_unit);
-    println!("{:#?}", msg_id_format_unit);
-    println!("{:#?}", msg_id_mult);
+    println!("Param id: {:#?}", msg_id_param);
+    println!("Cmd id: {:#?}", msg_id_mavc);
+    println!("Unit id: {:#?}", msg_id_unit);
+    println!("Format unit id: {:#?}", msg_id_format_unit);
+    println!("Mult id: {:#?}", msg_id_mult);
 
     if let Some(msg_param_id) = msg_id_param {
         let msg_format = &msg_formats[&msg_param_id];
@@ -411,5 +460,98 @@ pub fn read_log(
         }
     }
 
-    Ok(LogInfo { formats: msg_formats, msgs: messages, params})
+    if let Some(msg_mavc_id) = msg_id_mavc {
+        let msg_format = &msg_formats[&msg_mavc_id];
+        for msg in &messages[&msg_mavc_id] {
+            let mut cmd = Command::default();
+            for (i, label) in msg_format.labels.iter().enumerate() {
+                match label.as_str() {
+                    "TimeUS" => {
+                        if let Some(FormatType::Uint64(time_us)) = msg.get(i) {
+                            cmd.time_us = *time_us;
+                        }
+                    }
+                    "TS" => {
+                        if let Some(FormatType::Uint32(target_system)) = msg.get(i) {
+                            cmd.target_system = *target_system;
+                        }
+                    }
+                    "TC" => {
+                        if let Some(FormatType::Uint8(target_comp)) = msg.get(i) {
+                            cmd.target_comp = *target_comp;
+                        }
+                    }
+                    "SS" => {
+                        if let Some(FormatType::Uint32(source_system)) = msg.get(i) {
+                            cmd.source_system = *source_system;
+                        }
+                    }
+                    "SC" => {
+                        if let Some(FormatType::Uint8(source_comp)) = msg.get(i) {
+                            cmd.source_comp = *source_comp;
+                        }
+                    }
+                    "Fr" => {
+                        if let Some(FormatType::Uint8(frame)) = msg.get(i) {
+                            cmd.frame = *frame;
+                        }
+                    }
+                    "Cmd" => {
+                        if let Some(FormatType::Uint16(command)) = msg.get(i) {
+                            cmd.cmd = *command;
+                        }
+                    }
+                    "P1" => {
+                        if let Some(FormatType::Float(param)) = msg.get(i) {
+                            cmd.p1 = *param;
+                        }
+                    }
+                    "P2" => {
+                        if let Some(FormatType::Float(param)) = msg.get(i) {
+                            cmd.p2 = *param;
+                        }
+                    }
+                    "P3" => {
+                        if let Some(FormatType::Float(param)) = msg.get(i) {
+                            cmd.p3 = *param;
+                        }
+                    }
+                    "P4" => {
+                        if let Some(FormatType::Float(param)) = msg.get(i) {
+                            cmd.p4 = *param;
+                        }
+                    }
+                    "X" => {
+                        if let Some(FormatType::Int32(x)) = msg.get(i) {
+                            cmd.x = *x;
+                        }
+                    }
+                    "Y" => {
+                        if let Some(FormatType::Int32(y)) = msg.get(i) {
+                            cmd.y = *y;
+                        }
+                    }
+                    "Z" => {
+                        if let Some(FormatType::Float(z)) = msg.get(i) {
+                            cmd.z = *z;
+                        }
+                    }
+                    "Res" => {
+                        if let Some(FormatType::Uint8(res)) = msg.get(i) {
+                            cmd.res = *res;
+                        }
+                    }
+                    "WL" => {
+                        if let Some(FormatType::Uint8(wl)) = msg.get(i) {
+                            cmd.wl = *wl;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            commands.push(cmd);
+        }
+    }
+
+    Ok(LogInfo { formats: msg_formats, msgs: messages, params, commands})
 }

@@ -1,11 +1,10 @@
 use iced::font;
-use iced::time::{Duration, hours, minutes};
 use iced::widget::{
     center_x, center_y, column, container, row, scrollable, slider, table, text, tooltip,
 };
-use iced::{Center, Element, Fill, Font, Right, Left, Theme};
+use iced::{Center, Element, Font, Left};
 
-use crate::log_reader::{FormatType, MessageFormat, Parameter};
+use crate::log_reader::Parameter;
 
 pub struct Table {
     // events: Vec<Event>,
