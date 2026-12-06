@@ -124,35 +124,7 @@ pub fn read_log(
     log_file_path: &Path,
 ) -> Result<LogInfo, std::io::Error> {
     let log_file = std::fs::File::open(log_file_path)?;
-    // .unwrap_or_else(|_| panic!("Cannot open file {}", log_file_path.to_str().unwrap()));
     let mut reader = std::io::BufReader::new(log_file);
-
-    // let mut buf = vec![];
-    // let _ = reader.read_to_end(&mut buf).expect("Failed to read file");
-
-    // let mut read_state = ReadState::AwaitHead;
-    // for byte in buf {
-    //     read_state = match read_state {
-    //         ReadState::AwaitHead => {
-    //             if byte == HEAD1 || byte == HEAD2 {
-    //                 println!("head found");
-    //                 ReadState::AwaitAttribute
-    //             } else {
-    //                 ReadState::AwaitHead
-    //             }
-    //         },
-    //         ReadState::AwaitAttribute => {
-    //             if byte == FMT_ATTRIBUTE {
-    //                 ReadState::ParseMessage
-    //             } else {
-    //                 ReadState::AwaitHead
-    //             }
-    //         },
-    //         ReadState::ParseMessage => {
-
-    //         }
-    //     }
-    // }
 
     let mut head = [0u8; 3];
     let mut msg_formats = HashMap::new();
@@ -181,7 +153,6 @@ pub fn read_log(
             // println!("Found fmt for {msg_id_fmt}");
             match msg_formats.entry(msg_id_fmt) {
                 hash_map::Entry::Vacant(fmt_entry) => {
-                    // e.insert(msg_len);
                     const NAME_OFFSET: usize = 0;
                     const NAME_LEN: usize = 4;
                     const FORMAT_OFFSET: usize = NAME_LEN;
@@ -251,9 +222,6 @@ pub fn read_log(
             hash_map::Entry::Occupied(mut msg_entry),
         ) = (msg_formats.entry(msg_id), messages.entry(msg_id))
         {
-            // let mut msg_body = vec![0u8; e.get().length.into()];
-            // reader.read_exact(&mut msg_body).unwrap();
-
             let mut msg_fields = vec![];
             for format_char in &fmt_entry.get().format {
                 let field = match format_char {
@@ -408,30 +376,6 @@ pub fn read_log(
             }
             msg_entry.get_mut().push(msg_fields);
         }
-
-        // MSG_ID_PARAM => {
-        //     time_us + name + value + default_value
-        //     let mut msg_header = [0u8; 8 + ];
-        //     reader.read_exact(&mut msg_header).unwrap();
-        // }
-
-        // if msg_len < 6 {
-        //     println!("Msg must be more than 5 bytes");
-        //     continue
-        // }
-        // let mut msg_body = vec![0u8; (msg_len - 5).into()];
-        // reader.read_exact(&mut msg_body).unwrap();
-        // println!("Msg body: {:02X?}", msg_body);
-        // messages.push(msg_body);
-
-        // if let std::collections::hash_map::Entry::Vacant(e) = lengths.entry(msg_type) {
-
-        // }
-
-        // i += 1;
-        // if i > 3 {
-        //     return;
-        // }
     }
 
     println!("{:#?}", msg_id_param);
