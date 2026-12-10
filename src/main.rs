@@ -1,13 +1,9 @@
 use iced::{
     Element, Length, Task,
-    widget::{
-        button, center, column, container, mouse_area, opaque, row, scrollable,
-        stack, text,
-    },
+    widget::{button, center, column, container, mouse_area, opaque, row, scrollable, stack, text},
 };
 use iced_plot::{
-    Color, LineStyle, MarkerStyle, PlotUiMessage, PlotWidget, PlotWidgetBuilder,
-    Series,
+    Color, LineStyle, MarkerStyle, PlotUiMessage, PlotWidget, PlotWidgetBuilder, Series,
 };
 use rand::prelude::*;
 use std::path::PathBuf;
@@ -17,6 +13,7 @@ use crate::log_reader::{LogInfo, MessageFormat};
 mod commands_table;
 mod log_reader;
 mod params_table;
+mod text_msgs_table;
 
 const MSGS_COLUMN_WIDTH_PX: f32 = 250.0;
 
@@ -25,6 +22,7 @@ enum Widget {
     Plot,
     ParametersTable,
     CommandsTable,
+    TextMsgsTable,
 }
 
 struct ArdupilotLogParserApp {
@@ -32,6 +30,7 @@ struct ArdupilotLogParserApp {
     plot_widget: PlotWidget,
     params_table: params_table::Table,
     cmds_table: commands_table::Table,
+    text_msgs_table: text_msgs_table::Table,
     show_modal: bool,
     current_widget: Widget,
 }
@@ -45,6 +44,7 @@ enum Message {
     PlotMsg(PlotUiMessage),
     ParamsTableMsg(params_table::Message),
     CmdsTableMsg(commands_table::Message),
+    TextMsgsTableMsg(text_msgs_table::Message),
     ShowModal(bool),
     SwitchWidget(Widget),
 }
@@ -103,6 +103,7 @@ impl ArdupilotLogParserApp {
 
         let params_table = params_table::Table::new();
         let cmds_table = commands_table::Table::new();
+        let text_msgs_table = text_msgs_table::Table::new();
 
         (
             Self {
@@ -110,6 +111,7 @@ impl ArdupilotLogParserApp {
                 plot_widget,
                 params_table,
                 cmds_table,
+                text_msgs_table,
                 show_modal: false,
                 current_widget: Widget::Plot,
             },
@@ -151,7 +153,11 @@ impl ArdupilotLogParserApp {
                         self.cmds_table
                             .update(commands_table::Message::ShowCmdsInfo(
                                 self.log_info.commands.clone(),
-                            ))
+                            ));
+                        self.text_msgs_table
+                            .update(text_msgs_table::Message::ShowMsgsInfo(
+                                self.log_info.text_msgs.clone(),
+                            ));
                     }
                     Err(err_msg) => eprintln!("{err_msg}"),
                 }
@@ -218,6 +224,10 @@ impl ArdupilotLogParserApp {
                 self.cmds_table.update(cmds_table_msg);
                 Task::none()
             }
+            Message::TextMsgsTableMsg(text_msgs_table_msg) => {
+                self.text_msgs_table.update(text_msgs_table_msg);
+                Task::none()
+            }
             Message::ShowModal(show) => {
                 self.show_modal = show;
                 Task::none()
@@ -268,7 +278,8 @@ impl ArdupilotLogParserApp {
             button("Choose file").on_press(Message::OpenFileDialog),
             button("Plot").on_press(Message::SwitchWidget(Widget::Plot)),
             button("Parameters").on_press(Message::SwitchWidget(Widget::ParametersTable)),
-            button("Commands").on_press(Message::SwitchWidget(Widget::CommandsTable))
+            button("Commands").on_press(Message::SwitchWidget(Widget::CommandsTable)),
+            button("Text messages").on_press(Message::SwitchWidget(Widget::TextMsgsTable))
         ]
         .spacing(5);
 
@@ -280,6 +291,7 @@ impl ArdupilotLogParserApp {
                 Widget::Plot => self.plot_widget.view().map(Message::PlotMsg),
                 Widget::ParametersTable => self.params_table.view().map(Message::ParamsTableMsg),
                 Widget::CommandsTable => self.cmds_table.view().map(Message::CmdsTableMsg),
+                Widget::TextMsgsTable => self.text_msgs_table.view().map(Message::TextMsgsTableMsg),
             })
             .width(Length::Fill),
         ];

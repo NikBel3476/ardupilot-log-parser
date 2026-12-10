@@ -125,6 +125,12 @@ pub struct Command {
     pub wl: u8
 }
 
+#[derive(Debug, Default, Clone)]
+pub struct TextMsg {
+    pub time_us: u64,
+    pub text: String
+}
+
 impl Default for Command {
     fn default() -> Self {
         Command {
@@ -153,7 +159,8 @@ pub struct LogInfo {
     pub formats: HashMap<u8, MessageFormat>,
     pub msgs: HashMap<u8, Vec<Vec<FormatType>>>,
     pub params: Vec<Parameter>,
-    pub commands: Vec<Command>
+    pub commands: Vec<Command>,
+    pub text_msgs: Vec<TextMsg>
 }
 
 // FMT msg
@@ -177,6 +184,7 @@ pub fn read_log(
 
     let mut msg_id_param: Option<u8> = None;
     let mut msg_id_mavc: Option<u8> = None;
+    let mut msg_id_text_msg: Option<u8> = None;
     let mut msg_id_unit: Option<u8> = None;
     let mut msg_id_format_unit: Option<u8> = None;
     let mut msg_id_mult: Option<u8> = None;
@@ -232,6 +240,9 @@ pub fn read_log(
                         }
                         "MAVC" => {
                             msg_id_mavc = Some(msg_id_fmt);
+                        }
+                        "MSG" => {
+                            msg_id_text_msg = Some(msg_id_fmt);
                         }
                         "UNIT" => {
                             msg_id_unit = Some(msg_id_fmt);
@@ -453,7 +464,7 @@ pub fn read_log(
                             param.default_value = *default_value;
                         }
                     }
-                    _ => {}
+                    &_ => {}
                 }
             }
             params.push(param);
@@ -546,12 +557,36 @@ pub fn read_log(
                             cmd.wl = *wl;
                         }
                     }
-                    _ => {}
+                    &_ => {}
                 }
             }
             commands.push(cmd);
         }
     }
 
-    Ok(LogInfo { formats: msg_formats, msgs: messages, params, commands})
+    let mut text_msgs = vec![];
+    if let Some(msg_text_msg_id) = msg_id_text_msg {
+        let msg_format = &msg_formats[&msg_text_msg_id];
+        for msg in &messages[&msg_text_msg_id] {
+            let mut text_msg = TextMsg::default();
+            for (i, label) in msg_format.labels.iter().enumerate() {
+                match label.as_str() {
+                    "TimeUS" => {
+                        if let Some(FormatType::Uint64(time_us)) = msg.get(i) {
+                            text_msg.time_us = *time_us;
+                        }
+                    }
+                    "Message" => {
+                        if let Some(FormatType::CharLen64(text)) = msg.get(i) {
+                            text_msg.text = std::str::from_utf8(&**text).unwrap_or_default().to_string();
+                        }
+                    }
+                    &_ => {}
+                }
+            }
+            text_msgs.push(text_msg);
+        }
+    }
+
+    Ok(LogInfo { formats: msg_formats, msgs: messages, params, commands, text_msgs})
 }

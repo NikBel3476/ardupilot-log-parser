@@ -8,10 +8,8 @@ use chrono::DateTime;
 use crate::log_reader::{Command};
 
 pub struct Table {
-    // events: Vec<Event>,
     padding: (f32, f32),
     separator: (f32, f32),
-    // params: Vec<Parameter>
     commands: Vec<Command>
 }
 
@@ -25,7 +23,6 @@ pub enum Message {
 impl Table {
     pub fn new() -> Self {
         Self {
-            // events: Event::list(),
             padding: (10.0, 5.0),
             separator: (1.0, 1.0),
             commands: vec![]
@@ -51,7 +48,6 @@ impl Table {
         let table = {
             let columns = [
                 table::column(bold("Time"), |cmd: &Command|  {
-
                     text!("{}", DateTime::from_timestamp_micros(cmd.time_us as i64).unwrap_or_default().format("%H:%M:%S"))
                 }).align_x(Left).align_y(Center),
                 table::column(bold("TS"), |cmd: &Command| text!("{}", cmd.target_system)).align_x(Left).align_y(Center),

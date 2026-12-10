@@ -7,7 +7,6 @@ use iced::{Center, Element, Font, Left};
 use crate::log_reader::Parameter;
 
 pub struct Table {
-    // events: Vec<Event>,
     padding: (f32, f32),
     separator: (f32, f32),
     params: Vec<Parameter>
@@ -23,7 +22,6 @@ pub enum Message {
 impl Table {
     pub fn new() -> Self {
         Self {
-            // events: Event::list(),
             padding: (10.0, 5.0),
             separator: (1.0, 1.0),
             params: vec![]
