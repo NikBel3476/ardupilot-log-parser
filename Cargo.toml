@@ -4,10 +4,16 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
-iced = "0.14"
-iced_plot = { git = "https://github.com/donkeyteethUX/iced_plot.git", rev = "56290b6eacf4fcd74a7cd3c6ea2ec3a2d1a4944c" }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+iced = { version = "0.14", features = ["sysinfo"] }
+iced_plot = { git = "https://github.com/donkeyteethUX/iced_plot.git", rev = "c2df34b946c9248593f905b96f82adc7439c2e40" }
+# iced = { git = "https://github.com/iced-rs/iced.git", rev = "1778a675d3183f40c2e7cc2ab3234fe03cdba734" }
+# iced_plot = { path = "../iced_plot" }
 rfd = "0.18.0"
-rand = "0.10.4"
-chrono = "0.4.45"
+rand = "0.10.5"
+chrono = "0.4.46"
+
+[features]
+default = ["canvas"]
+canvas = ["iced_plot/canvas"]

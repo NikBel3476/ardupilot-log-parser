@@ -188,6 +188,7 @@ pub fn read_log(
     let mut msg_id_unit: Option<u8> = None;
     let mut msg_id_format_unit: Option<u8> = None;
     let mut msg_id_mult: Option<u8> = None;
+    let mut msg_id_arm: Option<u8> = None;
 
     while reader.read_exact(&mut head).is_ok() {
         let [head1, head2, msg_id] = head;
@@ -252,6 +253,9 @@ pub fn read_log(
                         }
                         "MULT" => {
                             msg_id_mult = Some(msg_id_fmt);
+                        }
+                        "ARM" => {
+                            msg_id_arm = Some(msg_id_fmt);
                         }
                         _ => {}
                     }
@@ -442,6 +446,7 @@ pub fn read_log(
     println!("Unit id: {:#?}", msg_id_unit);
     println!("Format unit id: {:#?}", msg_id_format_unit);
     println!("Mult id: {:#?}", msg_id_mult);
+    println!("ARM id: {:#?}", msg_id_arm);
 
     if let Some(msg_param_id) = msg_id_param {
         let msg_format = &msg_formats[&msg_param_id];
@@ -585,6 +590,42 @@ pub fn read_log(
                 }
             }
             text_msgs.push(text_msg);
+        }
+    }
+
+    if let Some(msg_arm_id) = msg_id_arm {
+        let msg_format = &msg_formats[&msg_arm_id];
+        for msg in &messages[&msg_arm_id] {
+            for (i, label) in msg_format.labels.iter().enumerate() {
+                match label.as_str() {
+                    "TimeUS" => {
+                        if let Some(FormatType::Uint64(time_us)) = msg.get(i) {
+                            println!("ARM time_us: {}", time_us);
+                        }
+                    }
+                    "ArmState" => {
+                        if let Some(FormatType::Uint8(state)) = msg.get(i) {
+                            println!("ARM state: {}", state);
+                        }
+                    }
+                    "ArmChecks" => {
+                        if let Some(FormatType::Uint32(checks)) = msg.get(i) {
+                            println!("ARM checks: {}", checks);
+                        }
+                    }
+                    "Forced" => {
+                        if let Some(FormatType::Uint8(force)) = msg.get(i) {
+                            println!("ARM force: {}", force);
+                        }
+                    }
+                    "Method" => {
+                        if let Some(FormatType::Uint8(method)) = msg.get(i) {
+                            println!("ARM method: {}", method);
+                        }
+                    }
+                    &_ => {}
+                }
+            }
         }
     }
 

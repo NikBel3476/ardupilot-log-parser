@@ -3,9 +3,9 @@ use iced::{
     widget::{button, center, column, container, mouse_area, opaque, row, scrollable, stack, text},
 };
 use iced_plot::{
-    Color, LineStyle, MarkerStyle, PlotUiMessage, PlotWidget, PlotWidgetBuilder, Series,
+    Color, LineStyle, MarkerStyle, PlotRenderStrategy, PlotUiMessage, PlotWidget,
+    PlotWidgetBuilder, Series,
 };
-use rand::prelude::*;
 use std::path::PathBuf;
 
 use crate::log_reader::{LogInfo, MessageFormat};
@@ -40,6 +40,7 @@ enum Message {
     OpenFileDialog,
     ParseLog(Box<std::path::PathBuf>),
     LogParsed(Result<LogInfo, String>),
+    PlotRenderStrategyChanged(PlotRenderStrategy),
     ShowMsgPlot(u8),
     PlotMsg(PlotUiMessage),
     ParamsTableMsg(params_table::Message),
@@ -69,13 +70,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 impl ArdupilotLogParserApp {
     fn new(log_file_path: Option<PathBuf>) -> (Self, Task<Message>) {
         let plot_widget = PlotWidgetBuilder::new()
-            .with_hover_highlight_provider(|context, point| {
+            .with_highlight_on_hover(true)
+            .with_hover_highlight_provider(|_context, point| {
                 if point.marker_style.is_none() {
                     point.marker_style = Some(MarkerStyle::circle(6.0));
                 }
                 Some(format!(
-                    "Index: {}\nX: {:.2}\nY: {:.2}",
-                    context.point_index, point.x, point.y
+                    // "Index: {}\nX: {:.2}\nY: {:.2}",
+                    // context.point_index, point.x, point.y
+                    "time: {:.2}s\nv: {:.2}",
+                    point.x, point.y
                 ))
             })
             .with_pick_highlight_provider(|ctx, point| {
@@ -92,8 +96,8 @@ impl ArdupilotLogParserApp {
             })
             .with_cursor_overlay(true)
             .with_cursor_provider(|x, y| format!("Your cursor is at: X: {x:.2}, Y: {y:.2}"))
-            .with_y_label("Y Axis (Custom Font Size)")
-            .with_x_label("X Axis (Custom Font Size)")
+            .with_y_label("Value")
+            .with_x_label("Time since start")
             .with_x_tick_formatter(|tick| format!("{:.1}s", tick.value))
             .with_tick_label_size(12.0)
             .with_axis_label_size(18.0)
@@ -116,7 +120,16 @@ impl ArdupilotLogParserApp {
                 current_widget: Widget::Plot,
             },
             match log_file_path {
-                Some(file_path) => Task::done(Message::ParseLog(Box::new(file_path))),
+                Some(file_path) => Task::batch([
+                    Task::done(Message::ParseLog(Box::new(file_path))),
+                    iced::system::information().map(|information| {
+                        Message::PlotRenderStrategyChanged(
+                            PlotRenderStrategy::from_graphics_backend(
+                                &information.graphics_backend,
+                            ),
+                        )
+                    }),
+                ]),
                 None => Task::none(),
             },
         )
@@ -163,6 +176,10 @@ impl ArdupilotLogParserApp {
                 }
                 Task::none()
             }
+            Message::PlotRenderStrategyChanged(strategy) => {
+                self.plot_widget.set_render_strategy(strategy);
+                Task::none()
+            }
             Message::ShowMsgPlot(msg_id) => {
                 let msg_format_maybe = self.log_info.formats.get(&msg_id);
                 let msg_values_maybe = self.log_info.msgs.get(&msg_id);
@@ -197,10 +214,22 @@ impl ArdupilotLogParserApp {
                                         ]
                                     })
                                     .collect(),
-                                LineStyle::solid().with_pixel_width(4.0),
+                                LineStyle::solid().with_pixel_width(2.0),
                             )
+                            // let series = Series::new(
+                            // msg_values
+                            //     .iter()
+                            //     .map(|fields| {
+                            //         [
+                            //             fields[time_field_index].to_f64().unwrap_or(0.0) / 1e6,
+                            //             fields[field_index].to_f64().unwrap_or(0.0),
+                            //         ]
+                            //     })
+                            //     .collect(),
+                            //     MarkerStyle::circle(3.0), LineStyle::solid().with_width(2.0))
                             .with_label(format!("{} {}", msg_format.name, field_name))
-                            .with_color(Color::from_rgb(r, g, b));
+                            .with_color(Color::from_rgb(r, g, b))
+                            .with_pickable(true);
                             match self.plot_widget.add_series(series) {
                                 Ok(_) => {}
                                 Err(msg) => {
