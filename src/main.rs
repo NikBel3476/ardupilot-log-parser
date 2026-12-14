@@ -15,7 +15,7 @@ mod log_reader;
 mod params_table;
 mod text_msgs_table;
 
-const MSGS_COLUMN_WIDTH_PX: f32 = 250.0;
+// const MSGS_COLUMN_WIDTH_PX: f32 = 250.0;
 
 #[derive(Debug, Clone)]
 enum Widget {
@@ -303,7 +303,7 @@ impl ArdupilotLogParserApp {
         .padding(10)
         .style(container::rounded_box);
 
-        let buttons = column![
+        let buttons = row![
             button("Choose file").on_press(Message::OpenFileDialog),
             button("Plot").on_press(Message::SwitchWidget(Widget::Plot)),
             button("Parameters").on_press(Message::SwitchWidget(Widget::ParametersTable)),
@@ -312,18 +312,24 @@ impl ArdupilotLogParserApp {
         ]
         .spacing(5);
 
-        let content = row![
-            column![buttons, scrollable(column).width(Length::Fill)]
-                .width(Length::Fixed(MSGS_COLUMN_WIDTH_PX))
-                .padding(5),
+        let content = column![
+            buttons,
             container(match self.current_widget {
-                Widget::Plot => self.plot_widget.view().map(Message::PlotMsg),
+                Widget::Plot => row![
+                    scrollable(column)
+                        // .width(Length::Fixed(MSGS_COLUMN_WIDTH_PX))
+                        .spacing(5),
+                    self.plot_widget.view().map(Message::PlotMsg)
+                ]
+                .spacing(5)
+                .width(Length::Fill)
+                .into(),
                 Widget::ParametersTable => self.params_table.view().map(Message::ParamsTableMsg),
                 Widget::CommandsTable => self.cmds_table.view().map(Message::CmdsTableMsg),
                 Widget::TextMsgsTable => self.text_msgs_table.view().map(Message::TextMsgsTableMsg),
             })
             .width(Length::Fill),
-        ];
+        ].spacing(5);
 
         if self.show_modal {
             modal(content, signup, Message::ShowModal(false))

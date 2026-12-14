@@ -5,8 +5,8 @@ use iced::{
     alignment::Vertical,
     font,
     widget::{
-        center_x, center_y, checkbox, column, container, row, scrollable, slider, table,
-        text, text_input, tooltip,
+        center_x, center_y, checkbox, column, container, row, scrollable, slider, table, text,
+        text_input, tooltip,
     },
 };
 
@@ -83,14 +83,11 @@ impl Table {
             table(
                 columns,
                 self.msgs.iter().filter(|msg| {
-                    msg.text.contains(
-                        match self.filter_case_sensitive {
-                            true => self.filter.clone(),
-                            false => self.filter.to_lowercase(),
-                        }
-                        .as_str(),
-                    )
-                }),
+                    match self.filter_case_sensitive {
+                        true => msg.text.contains(self.filter.as_str()),
+                        false => msg.text.to_lowercase().contains(self.filter.to_lowercase().as_str())
+                    }
+                })
             )
             .padding_x(self.padding.0)
             .padding_y(self.padding.1)
