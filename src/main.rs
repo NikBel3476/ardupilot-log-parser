@@ -4,7 +4,7 @@ use iced::{
 };
 use iced_plot::{
     Color, LineStyle, MarkerStyle, PlotRenderStrategy, PlotUiMessage, PlotWidget,
-    PlotWidgetBuilder, Series,
+    PlotWidgetBuilder, Series, VLine,
 };
 use std::path::PathBuf;
 
@@ -73,7 +73,7 @@ impl ArdupilotLogParserApp {
             .with_highlight_on_hover(true)
             .with_hover_highlight_provider(|_context, point| {
                 if point.marker_style.is_none() {
-                    point.marker_style = Some(MarkerStyle::circle(6.0));
+                    point.marker_style = Some(MarkerStyle::circle(3.0));
                 }
                 Some(format!(
                     // "Index: {}\nX: {:.2}\nY: {:.2}",
@@ -196,6 +196,26 @@ impl ArdupilotLogParserApp {
                         .series_ids()
                         .iter()
                         .for_each(|shape_id| self.plot_widget.remove_series(shape_id).unwrap());
+
+                    self.plot_widget
+                        .vlines_ids()
+                        .iter()
+                        .for_each(|shape_id| self.plot_widget.remove_vline(shape_id).unwrap());
+
+                    for arm in &self.log_info.arm_events {
+                        self.plot_widget.add_vline(
+                            VLine::new((arm.time_us / 1_000_000) as f64)
+                                .with_label(match arm.state {
+                                    1 => "arm",
+                                    0 => "disarm",
+                                    _ => "",
+                                })
+                                .with_color(Color::from_rgb(0.9, 0.3, 0.3))
+                                .with_width(2.0)
+                                .with_style(LineStyle::solid()),
+                        );
+                    }
+
                     for (field_index, field_name) in msg_format.labels.iter().enumerate() {
                         if let Some(time_field_index) = time_field_index_maybe
                             && time_field_index != field_index
@@ -228,8 +248,7 @@ impl ArdupilotLogParserApp {
                             //     .collect(),
                             //     MarkerStyle::circle(3.0), LineStyle::solid().with_width(2.0))
                             .with_label(format!("{} {}", msg_format.name, field_name))
-                            .with_color(Color::from_rgb(r, g, b))
-                            .with_pickable(true);
+                            .with_color(Color::from_rgb(r, g, b));
                             match self.plot_widget.add_series(series) {
                                 Ok(_) => {}
                                 Err(msg) => {
@@ -329,7 +348,8 @@ impl ArdupilotLogParserApp {
                 Widget::TextMsgsTable => self.text_msgs_table.view().map(Message::TextMsgsTableMsg),
             })
             .width(Length::Fill),
-        ].spacing(5);
+        ]
+        .spacing(5);
 
         if self.show_modal {
             modal(content, signup, Message::ShowModal(false))

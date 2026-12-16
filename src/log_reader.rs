@@ -102,7 +102,7 @@ pub struct MessageFormat {
 pub struct Parameter {
     pub name: String,
     pub value: f32,
-    pub default_value: f32
+    pub default_value: f32,
 }
 
 #[derive(Debug, Clone)]
@@ -122,13 +122,13 @@ pub struct Command {
     pub y: i32,
     pub z: f32,
     pub res: u8,
-    pub wl: u8
+    pub wl: u8,
 }
 
 #[derive(Debug, Default, Clone)]
 pub struct TextMsg {
     pub time_us: u64,
-    pub text: String
+    pub text: String,
 }
 
 impl Default for Command {
@@ -149,9 +149,18 @@ impl Default for Command {
             y: 0,
             z: 0.0,
             res: 0,
-            wl: 0
+            wl: 0,
         }
     }
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct ARM {
+    pub time_us: u64,
+    pub state: u8,
+    pub checks: u32,
+    pub forced: u8,
+    pub method: u8,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -160,7 +169,8 @@ pub struct LogInfo {
     pub msgs: HashMap<u8, Vec<Vec<FormatType>>>,
     pub params: Vec<Parameter>,
     pub commands: Vec<Command>,
-    pub text_msgs: Vec<TextMsg>
+    pub text_msgs: Vec<TextMsg>,
+    pub arm_events: Vec<ARM>,
 }
 
 // FMT msg
@@ -170,9 +180,7 @@ pub struct LogInfo {
 // Format: 'BBnNZ',
 // Columns: ['Type', 'Length', 'Name' , 'Format', 'Columns']
 
-pub fn read_log(
-    log_file_path: &Path,
-) -> Result<LogInfo, std::io::Error> {
+pub fn read_log(log_file_path: &Path) -> Result<LogInfo, std::io::Error> {
     let log_file = std::fs::File::open(log_file_path)?;
     let mut reader = std::io::BufReader::new(log_file);
 
@@ -181,6 +189,7 @@ pub fn read_log(
     let mut messages = HashMap::new();
     let mut params: Vec<Parameter> = vec![];
     let mut commands: Vec<Command> = vec![];
+    let mut arm_events: Vec<ARM> = vec![];
 
     let mut msg_id_param: Option<u8> = None;
     let mut msg_id_mavc: Option<u8> = None;
@@ -294,7 +303,12 @@ pub fn read_log(
                             break;
                         }
                         unsafe {
-                            FormatType::Int16Len32(Box::from((buf.align_to::<i16>().1).iter().map(|num| { num.to_be() }).collect::<Vec<i16>>()))
+                            FormatType::Int16Len32(Box::from(
+                                (buf.align_to::<i16>().1)
+                                    .iter()
+                                    .map(|num| num.to_be())
+                                    .collect::<Vec<i16>>(),
+                            ))
                         }
                     }
                     'b' => {
@@ -583,7 +597,8 @@ pub fn read_log(
                     }
                     "Message" => {
                         if let Some(FormatType::CharLen64(text)) = msg.get(i) {
-                            text_msg.text = std::str::from_utf8(&**text).unwrap_or_default().to_string();
+                            text_msg.text =
+                                std::str::from_utf8(&**text).unwrap_or_default().to_string();
                         }
                     }
                     &_ => {}
@@ -596,38 +611,47 @@ pub fn read_log(
     if let Some(msg_arm_id) = msg_id_arm {
         let msg_format = &msg_formats[&msg_arm_id];
         for msg in &messages[&msg_arm_id] {
+            let mut arm_event = ARM::default();
             for (i, label) in msg_format.labels.iter().enumerate() {
                 match label.as_str() {
                     "TimeUS" => {
                         if let Some(FormatType::Uint64(time_us)) = msg.get(i) {
-                            println!("ARM time_us: {}", time_us);
+                            arm_event.time_us = *time_us;
                         }
                     }
                     "ArmState" => {
                         if let Some(FormatType::Uint8(state)) = msg.get(i) {
-                            println!("ARM state: {}", state);
+                            arm_event.state = *state;
                         }
                     }
                     "ArmChecks" => {
                         if let Some(FormatType::Uint32(checks)) = msg.get(i) {
-                            println!("ARM checks: {}", checks);
+                            arm_event.checks = *checks;
                         }
                     }
                     "Forced" => {
-                        if let Some(FormatType::Uint8(force)) = msg.get(i) {
-                            println!("ARM force: {}", force);
+                        if let Some(FormatType::Uint8(forced)) = msg.get(i) {
+                            arm_event.forced = *forced;
                         }
                     }
                     "Method" => {
                         if let Some(FormatType::Uint8(method)) = msg.get(i) {
-                            println!("ARM method: {}", method);
+                            arm_event.method = *method;
                         }
                     }
                     &_ => {}
                 }
             }
+            arm_events.push(arm_event);
         }
     }
 
-    Ok(LogInfo { formats: msg_formats, msgs: messages, params, commands, text_msgs})
+    Ok(LogInfo {
+        formats: msg_formats,
+        msgs: messages,
+        params,
+        commands,
+        text_msgs,
+        arm_events,
+    })
 }

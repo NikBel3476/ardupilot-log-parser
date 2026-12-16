@@ -1350,7 +1350,7 @@ dependencies = [
 [[package]]
 name = "iced_plot"
 version = "0.6.0"
-source = "git+https://github.com/donkeyteethUX/iced_plot.git?rev=c2df34b946c9248593f905b96f82adc7439c2e40#c2df34b946c9248593f905b96f82adc7439c2e40"
+source = "git+https://github.com/NikBel3476/iced_plot.git?rev=ee88ca9fe0992f7d824987be62810ffbb2ea68a1#ee88ca9fe0992f7d824987be62810ffbb2ea68a1"
 dependencies = [
  "bytemuck",
  "getrandom 0.4.2",

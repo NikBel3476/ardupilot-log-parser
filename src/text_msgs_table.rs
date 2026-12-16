@@ -1,7 +1,6 @@
 use chrono::DateTime;
-use iced::{Center, Element, Font, Left};
 use iced::{
-    Length,
+    Center, Element, Font, Left, Length,
     alignment::Vertical,
     font,
     widget::{
@@ -44,14 +43,10 @@ impl Table {
         match message {
             Message::PaddingChanged(x, y) => self.padding = (x, y),
             Message::SeparatorChanged(x, y) => self.separator = (x, y),
-            Message::ShowMsgsInfo(msgs) => {
-                self.msgs = msgs;
-            }
-            Message::FilterChanged(filter) => {
-                self.filter = filter;
-            }
+            Message::ShowMsgsInfo(msgs) => self.msgs = msgs,
+            Message::FilterChanged(filter) => self.filter = filter,
             Message::FilterCaseSensitiveChanged(case_sensitive) => {
-                self.filter_case_sensitive = case_sensitive;
+                self.filter_case_sensitive = case_sensitive
             }
         }
     }
@@ -82,12 +77,15 @@ impl Table {
             ];
             table(
                 columns,
-                self.msgs.iter().filter(|msg| {
-                    match self.filter_case_sensitive {
+                self.msgs
+                    .iter()
+                    .filter(|msg| match self.filter_case_sensitive {
                         true => msg.text.contains(self.filter.as_str()),
-                        false => msg.text.to_lowercase().contains(self.filter.to_lowercase().as_str())
-                    }
-                })
+                        false => msg
+                            .text
+                            .to_lowercase()
+                            .contains(self.filter.to_lowercase().as_str()),
+                    }),
             )
             .padding_x(self.padding.0)
             .padding_y(self.padding.1)
